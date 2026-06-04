@@ -8,6 +8,7 @@ from django.test import TestCase
 from openwisp_notifications import checks
 from openwisp_notifications import settings as app_settings
 from openwisp_notifications.swapper import load_model
+from openwisp_notifications.utils import get_user_email_preference
 from openwisp_users.tests.utils import TestOrganizationMixin
 
 Notification = load_model("Notification")
@@ -44,6 +45,27 @@ class TestManagementCommands(TestCase, TestOrganizationMixin):
     def test_populate_notification_preferences_command(self, mocked_task):
         management.call_command("populate_notification_preferences")
         mocked_task.assert_called_once()
+
+
+class TestUtils(TestCase, TestOrganizationMixin):
+    def test_email_preference_shared_target_uses_type_default(self):
+        # A target without an organization (shared object) has no
+        # organization-scoped preference, so the notification type's
+        # email_notification default must be honored instead of always
+        # returning True.
+        admin = self._get_admin()
+        # the admin user has no "organization_id" attribute, so it behaves
+        # like a shared (org-less) target.
+        with self.subTest("type default email_notification is False"):
+            notification = Notification(
+                recipient=admin, target=admin, type="generic_message"
+            )
+            self.assertFalse(get_user_email_preference(notification))
+        with self.subTest("type default email_notification is True"):
+            notification = Notification(
+                recipient=admin, target=admin, type="default"
+            )
+            self.assertTrue(get_user_email_preference(notification))
 
 
 class TestChecks(TestCase, TestOrganizationMixin):

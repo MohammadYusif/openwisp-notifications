@@ -14,6 +14,7 @@ from django.utils.translation import ngettext_lazy
 from openwisp_notifications import settings as app_settings
 from openwisp_notifications.exceptions import NotificationRenderException
 from openwisp_notifications.swapper import load_model
+from openwisp_notifications.types import get_notification_configuration
 from openwisp_utils.admin_theme.email import send_email
 
 from .tokens import email_token_generator
@@ -160,12 +161,19 @@ def get_user_email_preference(notification):
     Returns the user's email preference for notifications.
     If the user has no preference set, it defaults to True.
     """
-    target_org = getattr(getattr(notification, "target", None), "organization_id", None)
-    if not (notification.type and target_org):
+    if not notification.type:
         # We can not check email preference if notification type is absent,
-        # or if target_org is not present
         # therefore send email anyway.
         return True
+    target_org = getattr(getattr(notification, "target", None), "organization_id", None)
+    if not target_org:
+        # The target is a shared object (no organization), so there is no
+        # organization-scoped user preference to look up. Fall back to the
+        # notification type's email_notification default instead of always
+        # sending the email.
+        return get_notification_configuration(notification.type).get(
+            "email_notification", True
+        )
     try:
         return (
             # Avoid an extra query when email_notification accesses
